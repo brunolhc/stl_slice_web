@@ -7,11 +7,11 @@
 <style>
   :root {
     --bg:#f6f7f9; --card:#fff; --txt:#1c2230; --mut:#5d6677; --bd:#d8dce4;
-    --pri:#2459d6; --pri-t:#fff; --ok:#12805c; --err:#b3261e; --errbg:#fdecea;
+    --pri:#2459d6; --pri-t:#fff; --ok:#12805c; --err:#b3261e; --errbg:#fdecea; --warn:#7a4b00; --warnbg:#fff3d6;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg:#12151c; --card:#1b2030; --txt:#e8ebf2; --mut:#9aa3b5; --bd:#32394d;
-            --pri:#6b95ff; --pri-t:#0c1020; --ok:#4cc79b; --err:#ff8a80; --errbg:#3a1d1b; }
+            --pri:#6b95ff; --pri-t:#0c1020; --ok:#4cc79b; --err:#ff8a80; --errbg:#3a1d1b; --warn:#ffd27a; --warnbg:#3b2f14; }
   }
   * { box-sizing: border-box; }
   body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -62,6 +62,8 @@
   .stat { background:var(--bg); border-radius:8px; padding:10px; }
   .stat b { display:block; font-size:1.15rem; }
   .stat span { color:var(--mut); font-size:.82rem; }
+  .aviso { background:var(--warnbg); color:var(--warn); border-radius:8px; padding:10px 12px;
+           margin-bottom:10px; font-size:.92rem; }
   a.dl { display:flex; justify-content:space-between; gap:10px; padding:10px 12px; margin-top:8px;
          border:1px solid var(--ok); border-radius:8px; color:var(--ok); text-decoration:none; font-weight:600; }
   small.foot { color:var(--mut); display:block; margin-top:20px; }
@@ -130,6 +132,7 @@
   <section id="res" class="card" style="margin-top:16px">
     <h2>Resultado</h2>
     <div class="stats" id="stats"></div>
+    <div id="avisos"></div>
     <div id="links"></div>
     <small class="foot">Os arquivos ficam disponíveis por tempo limitado e são apagados do servidor depois.</small>
   </section>
@@ -279,6 +282,10 @@ function mostrarResultado(d, jobId) {
     stat(d.espacamento.toPrecision(4) + " mm", "espaçamento entre fatias"),
     stat(d.grade.join(" × "), "grade (x, y, z)")
   );
+  const av = $("avisos"); av.replaceChildren();
+  (d.avisos || []).forEach(t => {
+    const el = document.createElement("div"); el.className = "aviso"; el.textContent = "⚠ " + t; av.append(el);
+  });
   const links = $("links"); links.replaceChildren();
   d.arquivos.forEach(a => {
     const el = document.createElement("a"); el.className = "dl"; el.href = a.url;

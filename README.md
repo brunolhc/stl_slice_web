@@ -29,9 +29,15 @@ python app.py
 ## Variáveis de ambiente
 | Variável        | Padrão     | Função                                          |
 |-----------------|------------|-------------------------------------------------|
-| `MAX_UPLOAD_MB` | 50         | tamanho máximo do upload                        |
+| `MAX_UPLOAD_MB` | 200        | tamanho máximo do upload                        |
 | `MAX_VOXELS`    | 60000000   | limite total de voxels (todos os volumes)       |
 | `JOB_TTL_MIN`   | 60         | minutos até apagar os resultados do servidor    |
+
+## Motor de fatiamento
+Não usa `trimesh`/`scipy`: o STL é lido com numpy, cada plano de corte gera segmentos e o interior é
+preenchido pela paridade de cruzamentos. Buracos na malha (arestas de borda) são **fechados
+automaticamente** antes de fatiar, pois deixam o contorno aberto e fazem o preenchimento vazar nas
+fatias que os atravessam. A página avisa quando isso acontece (CLI: `--sem-reparo` desliga).
 
 ## Barra de progresso
 O fatiamento roda em segundo plano (`POST /fatiar` devolve um `job_id`) e a página consulta
