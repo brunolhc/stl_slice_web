@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: stl-slicer
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: MAX_UPLOAD_MB
+        value: "200"
+      - key: MAX_VOXELS
+        value: "60000000"   # limite total de voxels (protege os 512 MB do plano free)
+      - key: JOB_TTL_MIN
+        value: "60"

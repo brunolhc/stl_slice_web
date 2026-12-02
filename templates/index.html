@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STL Slicer – STL para NIfTI / NRRD</title>
+<style>
+  :root {
+    --bg:#f6f7f9; --card:#fff; --txt:#1c2230; --mut:#5d6677; --bd:#d8dce4;
+    --pri:#2459d6; --pri-t:#fff; --ok:#12805c; --err:#b3261e; --errbg:#fdecea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151c; --card:#1b2030; --txt:#e8ebf2; --mut:#9aa3b5; --bd:#32394d;
+            --pri:#6b95ff; --pri-t:#0c1020; --ok:#4cc79b; --err:#ff8a80; --errbg:#3a1d1b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         background:var(--bg); color:var(--txt); }
+  main { max-width:720px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; }
+  .sub { color:var(--mut); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:12px;
+          padding:18px; margin-bottom:16px; }
+  .card h2 { font-size:1rem; margin:0 0 12px; }
+  label { display:block; font-weight:600; margin:10px 0 4px; }
+  .hint { color:var(--mut); font-size:.88rem; font-weight:400; }
+  input[type=file], input[type=number], select {
+    width:100%; padding:9px 10px; border:1px solid var(--bd); border-radius:8px;
+    background:var(--bg); color:var(--txt); font:inherit; }
+  .opt { display:flex; gap:10px; align-items:flex-start; padding:10px; border:1px solid var(--bd);
+         border-radius:8px; margin-bottom:8px; cursor:pointer; font-weight:400; }
+  .opt input { margin-top:5px; }
+  .opt:has(input:checked) { border-color:var(--pri); }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:560px) { .row { grid-template-columns:1fr; } }
+  button { width:100%; padding:12px; border:0; border-radius:10px; background:var(--pri);
+           color:var(--pri-t); font:inherit; font-weight:700; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  #msg { display:none; padding:12px; border-radius:8px; margin-bottom:16px; }
+  #msg.err { display:block; background:var(--errbg); color:var(--err); }
+  #msg.load { display:block; background:var(--card); border:1px solid var(--bd); color:var(--mut); }
+  #prog { display:none; margin-bottom:16px; }
+  .bar { height:12px; background:var(--bd); border-radius:999px; overflow:hidden; }
+  #fill { height:100%; width:0; background:var(--pri); border-radius:999px; transition:width .3s ease; }
+  #prog-txt { display:flex; justify-content:space-between; gap:10px; margin-top:6px;
+              color:var(--mut); font-size:.9rem; }
+  #prog-pct { font-variant-numeric:tabular-nums; font-weight:600; color:var(--txt); }
+  #res, #prev { display:none; }
+  .panels { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+  figure.pn { margin:0; }
+  figure.pn img { width:100%; height:auto; display:block; background:#000; border:1px solid var(--bd);
+                  border-radius:8px; image-rendering:pixelated; user-select:none; }
+  figure.pn figcaption { margin-top:6px; font-size:.88rem; color:var(--mut); word-break:break-all; }
+  .leg { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:2px; }
+  .leg i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
+  .slider-box { margin-top:16px; }
+  input[type=range] { width:100%; accent-color:var(--pri); }
+  .lbls { display:flex; justify-content:space-between; gap:10px; font-variant-numeric:tabular-nums;
+          font-size:.92rem; }
+  .lbls #lbl-pos { color:var(--mut); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:14px; }
+  .stat { background:var(--bg); border-radius:8px; padding:10px; }
+  .stat b { display:block; font-size:1.15rem; }
+  .stat span { color:var(--mut); font-size:.82rem; }
+  a.dl { display:flex; justify-content:space-between; gap:10px; padding:10px 12px; margin-top:8px;
+         border:1px solid var(--ok); border-radius:8px; color:var(--ok); text-decoration:none; font-weight:600; }
+  small.foot { color:var(--mut); display:block; margin-top:20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>STL Slicer</h1>
+  <p class="sub">Fatia 1 ou 2 arquivos STL juntos (mesma grade 3D) e devolve um volume por arquivo.</p>
+
+  <form id="form">
+    <div class="card">
+      <h2>1. Arquivos STL</h2>
+      <input type="file" id="arquivos" name="arquivos" accept=".stl" multiple required>
+      <div class="hint" style="margin-top:6px">Selecione 1 ou 2 arquivos (máx. {{ max_mb }} MB no total).</div>
+    </div>
+
+    <div class="card">
+      <h2>2. Fatiamento</h2>
+      <label class="opt"><input type="radio" name="modo" value="espacamento" checked>
+        <span>Informar o <b>espaçamento</b> entre fatias<br><span class="hint">O número de fatias é calculado.</span></span></label>
+      <label class="opt"><input type="radio" name="modo" value="n_fatias">
+        <span>Informar o <b>número de fatias</b><br><span class="hint">O espaçamento é calculado.</span></span></label>
+
+      <div id="campo-esp">
+        <label for="espacamento">Espaçamento entre fatias (mm)</label>
+        <input type="number" id="espacamento" name="espacamento" step="any" min="0.0001" value="0.5">
+      </div>
+      <div id="campo-n" hidden>
+        <label for="n_fatias">Número de fatias</label>
+        <input type="number" id="n_fatias" name="n_fatias" step="1" min="1" value="100">
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="eixo">Eixo de empilhamento</label>
+          <select id="eixo" name="eixo">
+            <option value="z" selected>Z</option><option value="y">Y</option><option value="x">X</option>
+          </select>
+        </div>
+        <div>
+          <label for="pixel">Pixel no plano (mm) <span class="hint">opcional</span></label>
+          <input type="number" id="pixel" name="pixel" step="any" min="0.0001" placeholder="= espaçamento">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Formato de saída</h2>
+      <label class="opt"><input type="radio" name="formato" value="nii" checked>
+        <span><b>.nii</b> (NIfTI)</span></label>
+      <label class="opt"><input type="radio" name="formato" value="nrrd">
+        <span><b>.nrrd</b> (NRRD)</span></label>
+    </div>
+
+    <div id="msg" role="status"></div>
+    <div id="prog" aria-live="polite">
+      <div class="bar" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="fill"></div>
+      </div>
+      <div id="prog-txt"><span id="prog-msg"></span><span id="prog-pct">0%</span></div>
+    </div>
+    <button type="submit" id="btn">Fatiar</button>
+  </form>
+
+  <section id="res" class="card" style="margin-top:16px">
+    <h2>Resultado</h2>
+    <div class="stats" id="stats"></div>
+    <div id="links"></div>
+    <small class="foot">Os arquivos ficam disponíveis por tempo limitado e são apagados do servidor depois.</small>
+  </section>
+
+  <section id="prev" class="card" style="margin-top:16px">
+    <h2>Pré-visualização das fatias</h2>
+    <div class="panels" id="panels"></div>
+    <div class="slider-box">
+      <input type="range" id="slider" min="0" max="0" value="0" step="1" aria-label="Fatia">
+      <div class="lbls"><span id="lbl-k"></span><span id="lbl-pos"></span></div>
+    </div>
+    <div class="hint" style="margin-top:6px">Arraste o controle, use as setas do teclado ou a roda do mouse sobre as imagens.</div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const form = $("form"), msg = $("msg"), btn = $("btn"), res = $("res");
+
+function alternarModo() {
+  const modo = form.modo.value;
+  $("campo-esp").hidden = modo !== "espacamento";
+  $("campo-n").hidden = modo !== "n_fatias";
+  $("espacamento").disabled = modo !== "espacamento";
+  $("n_fatias").disabled = modo !== "n_fatias";
+}
+document.querySelectorAll('input[name="modo"]').forEach(r => r.addEventListener("change", alternarModo));
+alternarModo();
+
+function mostrar(tipo, texto) {
+  msg.className = tipo; msg.textContent = texto;
+}
+
+function stat(valor, rotulo) {
+  const d = document.createElement("div"); d.className = "stat";
+  const b = document.createElement("b"); b.textContent = valor;
+  const s = document.createElement("span"); s.textContent = rotulo;
+  d.append(b, s); return d;
+}
+
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+function setProg(frac, texto) {
+  const pct = Math.max(0, Math.min(100, Math.round(frac * 100)));
+  $("fill").style.width = pct + "%";
+  $("bar").setAttribute("aria-valuenow", pct);
+  $("prog-pct").textContent = pct + "%";
+  if (texto) $("prog-msg").textContent = texto;
+}
+
+// Envio com XMLHttpRequest para acompanhar o progresso do upload.
+function enviar(formData) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/fatiar");
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) setProg(e.loaded / e.total, "Enviando arquivos…");
+    };
+    xhr.onload = () => {
+      try { resolve(JSON.parse(xhr.responseText)); }
+      catch { resolve({ ok: false, erro: "Resposta inesperada do servidor." }); }
+    };
+    xhr.onerror = () => reject(new Error("Falha de conexão com o servidor."));
+    xhr.send(formData);
+  });
+}
+
+// Consulta o andamento do processamento até concluir ou falhar.
+async function acompanhar(jobId) {
+  let falhas = 0;
+  while (true) {
+    await wait(700);
+    let d;
+    try {
+      const r = await fetch("/status/" + jobId, { cache: "no-store" });
+      d = await r.json();
+      falhas = 0;
+    } catch {
+      if (++falhas >= 5) throw new Error("Conexão perdida durante o processamento.");
+      continue;
+    }
+    if (d.estado === "erro" || d.estado === "desconhecido") throw new Error(d.erro || "Erro ao processar.");
+    if (d.estado === "fila") setProg(0, d.mensagem);
+    else setProg(d.progresso || 0, d.mensagem);
+    if (d.estado === "concluido") return d.resultado;
+  }
+}
+
+let P = null;  // estado da pré-visualização atual
+const sl = $("slider");
+
+function atualizarFatia() {
+  if (!P) return;
+  const k = +sl.value;
+  P.imgs.forEach(o => { o.img.src = `/slice/${P.jobId}/${k}?i=${o.i}`; });
+  $("lbl-k").textContent = `Fatia ${k + 1} / ${P.d.n_fatias}`;
+  const pos = P.d.origem[P.e] + k * P.d.espacamento;
+  $("lbl-pos").textContent = `${P.d.eixo} = ${pos.toFixed(2)} mm`;
+}
+
+let agendado = false;
+sl.addEventListener("input", () => {
+  if (agendado) return;
+  agendado = true;
+  requestAnimationFrame(() => { agendado = false; atualizarFatia(); });
+});
+$("panels").addEventListener("wheel", (ev) => {
+  if (!P) return;
+  ev.preventDefault();
+  sl.value = Math.min(P.d.n_fatias - 1, Math.max(0, +sl.value + (ev.deltaY > 0 ? 1 : -1)));
+  atualizarFatia();
+}, { passive: false });
+
+function legenda(cor, texto) {
+  const s = document.createElement("span");
+  const i = document.createElement("i"); i.style.background = cor;
+  s.append(i, texto); return s;
+}
+
+function iniciarPrevia(jobId, d) {
+  const painel = $("panels"); painel.replaceChildren();
+  const fontes = d.arquivos.map((a, i) => ({ i: String(i), nome: a.origem }));
+  if (d.arquivos.length === 2) fontes.push({ i: "s", nome: "Sobreposição", leg: true });
+  const imgs = fontes.map(f => {
+    const fig = document.createElement("figure"); fig.className = "pn";
+    const img = document.createElement("img"); img.alt = f.nome; img.draggable = false;
+    const cap = document.createElement("figcaption"); cap.textContent = f.nome;
+    fig.append(img, cap);
+    if (f.leg) {
+      const l = document.createElement("div"); l.className = "leg";
+      l.append(legenda("#ff5050", d.arquivos[0].origem), legenda("#3cc878", d.arquivos[1].origem),
+               legenda("#ffdc3c", "ambos"));
+      fig.append(l);
+    }
+    painel.append(fig);
+    return { img, i: f.i };
+  });
+  P = { jobId, d, imgs, e: "xyz".indexOf(d.eixo) };
+  sl.min = 0; sl.max = d.n_fatias - 1; sl.value = Math.floor((d.n_fatias - 1) / 2);
+  atualizarFatia();
+  $("prev").style.display = "block";
+}
+
+function mostrarResultado(d, jobId) {
+  const st = $("stats"); st.replaceChildren(
+    stat(d.n_fatias, "fatias"),
+    stat(d.espacamento.toPrecision(4) + " mm", "espaçamento entre fatias"),
+    stat(d.grade.join(" × "), "grade (x, y, z)")
+  );
+  const links = $("links"); links.replaceChildren();
+  d.arquivos.forEach(a => {
+    const el = document.createElement("a"); el.className = "dl"; el.href = a.url;
+    const t = document.createElement("span"); t.textContent = "⬇ " + a.nome;
+    const s = document.createElement("span"); s.textContent = a.tamanho_mb + " MB";
+    el.append(t, s); links.append(el);
+  });
+  iniciarPrevia(jobId, d);
+  res.style.display = "block";
+  res.scrollIntoView({ behavior: "smooth" });
+}
+
+form.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  res.style.display = "none";
+  $("prev").style.display = "none";
+  P = null;
+  mostrar("", "");
+  const n = $("arquivos").files.length;
+  if (n < 1 || n > 2) { mostrar("err", "Selecione 1 ou 2 arquivos .stl."); return; }
+
+  btn.disabled = true;
+  $("prog").style.display = "block";
+  setProg(0, "Enviando arquivos…");
+  try {
+    const envio = await enviar(new FormData(form));
+    if (!envio.ok) throw new Error(envio.erro || "Erro ao enviar os arquivos.");
+    setProg(0, "Iniciando…");
+    mostrarResultado(await acompanhar(envio.job_id), envio.job_id);
+    $("prog").style.display = "none";
+  } catch (e) {
+    $("prog").style.display = "none";
+    mostrar("err", e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
